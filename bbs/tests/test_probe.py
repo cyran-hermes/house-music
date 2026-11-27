@@ -127,6 +127,14 @@ def test_late_reply_without_escape_does_not_reach_the_login(world, store, monkey
     assert code == 0 and ctx.sixel is False and ctx.handle == "wren"
 
 
+def test_late_reply_in_the_middle_of_the_first_line_is_dropped(world, store, monkeypatch):
+    monkeypatch.setattr(bbs, "probe_sixel", partial(probe_sixel, timeout=0.02))
+    chan = LateChannel([b"wr", b"[?61;4;6c", b"en\r", b"secret\r", b"G\r"], reply=b"")  # no ESC to skip
+    code, ctx = run_session(world, store, chan, Terminal(chan, tty=True), source="test", pace=False)
+    assert code == 0 and ctx.sixel is False and ctx.handle == "wren"
+    assert "61;4;6c" not in chan.text  # never echoed as typing
+
+
 def test_late_reply_is_dropped_once_and_is_not_a_keystroke():
     chan = PtyChannel([b"\x1b[?62;4c"])
     term = Terminal(chan, tty=True)

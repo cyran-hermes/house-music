@@ -11,7 +11,7 @@ import traceback
 
 from .context import Context
 from .dos import run_dos
-from .probe import DA1_REPLY, probe_sixel
+from .probe import arm_late_reply, probe_sixel
 from .screens import render_screen
 from .scripts import HOOKS
 from .state import StateStore, safe_username
@@ -126,8 +126,8 @@ def run_session(world: World, store: StateStore, channel: Channel, term: Termina
         answer = probe_sixel(channel, typed=typed)
         ctx.sixel = bool(answer)
         if answer is None:
-            ctx.reader.late_reply = DA1_REPLY
-        ctx.reader.pending.extend(ctx.reader.decoder.decode(bytes(typed)))
+            arm_late_reply(ctx.reader)
+        ctx.reader.push(bytes(typed))
     try:
         show(ctx, "boot", float(world.meta.get("boot_delay", DEFAULT_BOOT_DELAY)))
         if not login(ctx):

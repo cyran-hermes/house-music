@@ -43,7 +43,7 @@ class FakeChannel:
         return self.sent.decode("utf-8", "replace")
 
 
-class PtyChannel(FakeChannel):
+class ReadinessChannel(FakeChannel):
     """A FakeChannel with paramiko's `recv_ready`. Queued chunks are ready at once.
 
     `reply` is what the terminal answers to the DA1 query; it lands ahead of any typed input.

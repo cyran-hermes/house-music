@@ -113,9 +113,9 @@ def _certificate(key: paramiko.PKey) -> SSHCertificate | None:
     return identity if isinstance(identity, SSHCertificate) else None
 
 
-def _session_log(username: str, addr: tuple, history: list[str]) -> None:
+def _session_log(username: str, addr: tuple, history: list[str], sixel: bool) -> None:
     source = f"{addr[0]}:{addr[1]}" if len(addr) >= 2 else str(addr)
-    print(f"session user={username} src={source} history={json.dumps(history)}", flush=True)
+    print(f"session user={username} src={source} sixel={sixel} history={json.dumps(history)}", flush=True)
 
 
 def _finish(transport: paramiko.Transport, channel: paramiko.Channel, code: int) -> None:
@@ -151,7 +151,7 @@ def handle_connection(sock: socket.socket, addr: tuple, cfg: ServerConfig) -> No
         server.terminal = term
         code, ctx = run_session(cfg.world, cfg.store, channel, term, source=f"{addr[0]}:{addr[1]}")
         if ctx.session_id:
-            _session_log(ctx.username, addr, ctx.history)
+            _session_log(ctx.username, addr, ctx.history, ctx.sixel)
         _finish(transport, channel, code)
     except (paramiko.SSHException, EOFError, OSError):
         pass

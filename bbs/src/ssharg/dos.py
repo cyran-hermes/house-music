@@ -15,7 +15,9 @@ from jinja2 import TemplateError
 
 from .context import Context
 from .screens import render_text
-from .vfs import FsError, Node
+from pathlib import PurePosixPath
+
+from .vfs import FsError, Node, SCREEN_SUFFIXES
 
 DRIVE = "C"
 Command = Callable[[Context, list[str], set[str]], bool]
@@ -112,6 +114,16 @@ def cd(ctx: Context, args: list[str], switches: set[str]) -> bool:
     return False
 
 
+def _not_found_or_denied(exc: FsError, arg: str) -> DosError:
+    """The DOS wording for a file the player cannot read."""
+    return DosError("Access denied" if exc.reason == "Access denied" else f"File not found - {arg.upper()}")
+
+
+def _dump(ctx: Context, text: str) -> None:
+    """Write text to the terminal, keeping the trailing newline a DOS screen expects."""
+    ctx.term.write(text if text.endswith("\n") or not text else text + "\n")
+
+
 @command("TYPE", "Display the contents of a text file.  TYPE file")
 def type_(ctx: Context, args: list[str], switches: set[str]) -> bool:
     if not args:
@@ -119,14 +131,13 @@ def type_(ctx: Context, args: list[str], switches: set[str]) -> bool:
     try:
         data = ctx.fs.read(to_vfs(args[0]))
     except FsError as exc:
-        raise DosError("Access denied" if exc.reason == "Access denied" else f"File not found - {args[0].upper()}")
-    text = data.decode("utf-8", "replace")
-    ctx.term.write(text if text.endswith("\n") or not text else text + "\n")
+        raise _not_found_or_denied(exc, args[0])
+    _dump(ctx, data.decode("utf-8", "replace"))
     return False
 
 
 @command("PLAY", "Play an animation file.  PLAY file")
-def play(ctx: Context, args: list[str], switches: set[str]) -> bool:
+def play_cmd(ctx: Context, args: list[str], switches: set[str]) -> bool:
     """Render the file as a screen template and honour its timing and animation blocks."""
     if not args:
         raise DosError("Required parameter missing")
@@ -135,15 +146,15 @@ def play(ctx: Context, args: list[str], switches: set[str]) -> bool:
         canon = ctx.fs.resolve(to_vfs(arg))
         data = ctx.fs.read(canon)
     except FsError as exc:
-        raise DosError("Access denied" if exc.reason == "Access denied" else f"File not found - {arg.upper()}")
-    source = data.decode("cp437" if canon.lower().endswith(".ans") else "utf-8", "replace")
+        raise _not_found_or_denied(exc, arg)
+    encoding = SCREEN_SUFFIXES.get(PurePosixPath(canon).suffix.lower(), "utf-8")
+    source = data.decode(encoding, "replace")
     try:
         text = render_text(ctx.world.templates, source, ctx.screen_vars())
     except TemplateError as exc:
         # Plain text with braces is not an animation: show it as TYPE would, and tell the world author.
         print(f"PLAY {canon}: not a screen template ({exc}); shown as plain text", file=sys.stderr)
-        text = source if source.endswith("\n") or not source else source + "\n"
-        ctx.term.write(text)
+        _dump(ctx, source)
         return False
     ctx.show_rendered(text)
     return False

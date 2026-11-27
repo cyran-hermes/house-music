@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import codecs
-import re
 from collections import deque
 from typing import Callable, Protocol
 
@@ -16,6 +15,8 @@ class SessionClosed(Exception):
 
 
 class Channel(Protocol):
+    """Blocking reads and buffered writes, plus `poll`/`recv_ready` when input can be probed."""
+
     def recv(self, nbytes: int, /) -> bytes: ...
     def sendall(self, data: bytes, /) -> None: ...
 
@@ -81,8 +82,8 @@ class LineReader:
         self.eof = False
         self.ready = ready_check(channel)
         # A terminal reply that may still arrive, such as an unanswered capability probe.
-        # The first match is dropped from input, so it never reads as typing.
-        self.late_reply: re.Pattern[bytes] | None = None
+        # A filter drops the first matching chunk content, so it never reads as typing.
+        self.late_reply: Callable[[bytes], bytes] | None = None
 
     def _receive(self) -> bool:
         """Read one chunk from the channel into `pending`. False at end of input."""
@@ -93,9 +94,9 @@ class LineReader:
         if not data:
             self.eof = True
             return False
-        if self.late_reply is not None and (found := self.late_reply.search(data)):
-            data = data[:found.start()] + data[found.end():]
+        if self.late_reply is not None and (stripped := self.late_reply(data)) != data:
             self.late_reply = None
+            data = stripped
         self.pending.extend(self.decoder.decode(data))
         return True
 
@@ -116,6 +117,10 @@ class LineReader:
             if not self._receive():
                 break
         return bool(self.pending) or self.eof
+
+    def push(self, data: bytes) -> None:
+        """Feed already-read bytes into the line buffer, as `_receive` would."""
+        self.pending.extend(self.decoder.decode(data))
 
     def discard_waiting(self) -> None:
         """Drop everything typed but not yet read, such as the key that stopped an animation."""

@@ -7,7 +7,7 @@ from ssharg.screens import (MIN_ENDLESS_DELAY, make_environment, play_screen, re
 from ssharg.terminal import LineReader, Terminal
 from ssharg.vfs import FsView, load_world
 
-from .conftest import FakeChannel, PtyChannel
+from .conftest import FakeChannel, ReadinessChannel
 
 
 def _play(template: str, line_delay: float = 0.0, interrupt=None, **variables):
@@ -127,7 +127,7 @@ ENDLESS = "{% call animate(0, loops=0) %}\nA\n{{ frame() }}\nB\n{% endcall %}\n"
 
 def test_the_key_that_stops_an_animation_is_swallowed(world, store):
     """A stop key must not leak into the next prompt as a stray command."""
-    chan = PtyChannel([b"x\r"])  # the key is still on the channel, as over SSH
+    chan = ReadinessChannel([b"x\r"])  # the key is still on the channel, as over SSH
     ctx = _live_ctx(world, store, chan)
     ctx.show_rendered(render_text(world.templates, ENDLESS, ctx.screen_vars()))
     chan.chunks.append(b"DIR\r")
@@ -135,7 +135,7 @@ def test_the_key_that_stops_an_animation_is_swallowed(world, store):
 
 
 def test_a_hang_up_stops_an_endless_animation(world, store):
-    class HungUp(PtyChannel):
+    class HungUp(ReadinessChannel):
         def recv_ready(self): return True  # paramiko reports EOF as readable
 
     ctx = _live_ctx(world, store, HungUp())
@@ -160,6 +160,14 @@ def test_scanner_says_how_to_stop_before_it_starts(dos):
     dos("cd users\\kade")
     out = dos("play scanner.ans")
     assert out.index("Press any key to stop the scan.") < out.index("[")
+
+
+def test_sixel_flag_reaches_screen_templates(world, store):
+    """Screens branch on `sixel` and `ctx.sixel`, whatever set the flag."""
+    ctx = _live_ctx(world, store, FakeChannel())
+    ctx.sixel = True
+    env = make_environment({"menu": "{% if sixel %}IMAGE{% else %}TEXT{% endif %} {{ ctx.sixel }}\n"})
+    assert render_screen(env, "menu", ctx.screen_vars()) == "IMAGE True\n"
 
 
 def test_play_shows_plain_text_with_braces_as_typed(tmp_path, store, capsys):

@@ -119,18 +119,23 @@ def make_environment(screens: dict[str, str]) -> Environment:
     return env
 
 
+def _strip_markers(text: str) -> str:
+    """Drop marker-only lines, the last cleanup every rendered screen shares."""
+    return _MARKER_ONLY_LINE.sub(r"\1", text)
+
+
 def render_screen(env: Environment, name: str, variables: dict[str, Any]) -> str:
     """Render screen `name` (timing markers included), or "" if no such screen exists."""
     try:
         template = env.get_template(name)
     except TemplateNotFound:
         return ""
-    return _MARKER_ONLY_LINE.sub(r"\1", template.render(variables))
+    return _strip_markers(template.render(variables))
 
 
 def render_text(env: Environment, source: str, variables: dict[str, Any]) -> str:
     """Render `source` as an ad-hoc screen template, with the same rules and timing."""
-    return _MARKER_ONLY_LINE.sub(r"\1", env.from_string(source).render(variables))
+    return _strip_markers(env.from_string(source).render(variables))
 
 
 def strip_timing(text: str) -> str:
@@ -152,17 +157,20 @@ def strip_timing(text: str) -> str:
             if anim is not None:
                 raise ValueError("animations cannot nest")
             anim, last_frame, depth = [], "", 0
-        elif command == "frame" and anim is not None:
-            last_frame, anim = "".join(anim), []
-        elif command in ("rate", "typed") and anim is not None:
-            depth += 1
-        elif command == "end" and anim is not None:
-            if depth:
-                depth -= 1
-            else:
-                final = "".join(anim)
-                out.append(final or last_frame)
-                anim = None
+        elif anim is not None:
+            if command == "frame":
+                last_frame = "".join(anim)
+                anim = []
+            elif command in ("rate", "typed"):
+                depth += 1
+            elif command == "end":
+                if depth:
+                    depth -= 1
+                else:
+                    final = "".join(anim)
+                    out.append(final or last_frame)
+                    anim = None
+        # timing markers outside an animation keep being ignored
     return "".join(out)
 
 

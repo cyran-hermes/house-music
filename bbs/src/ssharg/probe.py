@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import time
 
 from .terminal import Channel, ready_check
@@ -11,6 +12,21 @@ DA1_QUERY = b"\x1b[c"
 DA1_REPLY = re.compile(rb"\x1b?\[\?([\d;]*)c")
 SIXEL_ATTRIBUTE = b"4"
 POLL_INTERVAL = 0.005
+
+
+def strip_da1_reply(data: bytes) -> bytes:
+    """`data` with the first DA1 reply removed, for a reply that arrives after the probe."""
+    if found := DA1_REPLY.search(data):
+        return data[:found.start()] + data[found.end():]
+    return data
+
+
+def arm_late_reply(reader) -> None:
+    """Tell `reader` to drop one late DA1 reply a slow terminal may still send.
+
+    `arm_late_reply(probe)` belongs to the probe that waited in vain for the reply.
+    """
+    reader.late_reply = strip_da1_reply
 
 
 def probe_sixel(channel: Channel, timeout: float = 0.5,
@@ -39,7 +55,8 @@ def probe_sixel(channel: Channel, timeout: float = 0.5,
                 time.sleep(min(POLL_INTERVAL, left))
                 continue
             data = channel.recv(1024)
-        except Exception:
+        except Exception as exc:
+            print(f"probe: read failed ({exc}); treating as no reply", file=sys.stderr)
             break
         if not data:
             break
@@ -48,6 +65,6 @@ def probe_sixel(channel: Channel, timeout: float = 0.5,
             break
     if typed is not None:
         typed.extend(buffer[:found.start()] + buffer[found.end():] if found else buffer)
-    if found is None:
+    if not found:
         return None
     return SIXEL_ATTRIBUTE in found.group(1).split(b";")

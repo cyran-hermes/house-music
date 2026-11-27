@@ -1,0 +1,7 @@
+eye.txt: Sixel artwork rendered on the main menu when the caller's terminal
+reports sixel graphics.
+
+Source image: "Blue-green eye closeup.JPG" by User:Eyerheum, Wikimedia Commons,
+https://commons.wikimedia.org/wiki/File:Blue-green_eye_closeup.JPG (CC BY-SA 4.0).
+Converted to sixel at 168x108 px, 220 colors; the most common color is left
+transparent so the terminal background shows through.

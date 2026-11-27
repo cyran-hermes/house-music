@@ -26,9 +26,17 @@ def test_blocks_and_includes_leave_no_stray_lines():
 
 
 def test_world_menu_box_stays_aligned(world):
-    out = render_screen(world.templates, "menu", {"nomos_state": "Degraded"})
+    out = render_screen(world.templates, "menu", {"nomos_state": "Degraded", "sixel": False})
     widths = {len(line) for line in out.splitlines() if line.strip().startswith(("|", "+"))}
     assert len(widths) == 1
+
+
+def test_world_menu_shows_sixel_image_only_when_the_terminal_has_sixel(world):
+    plain = render_screen(world.templates, "menu", {"nomos_state": "Degraded", "sixel": False})
+    assert "\x1bPq" not in plain
+    art = render_screen(world.templates, "menu", {"nomos_state": "Degraded", "sixel": True})
+    assert art.startswith("\x1bPq")
+    assert art.count("\x1bP") == 1 and art.count("MAIN MENU") == 1
 
 
 def test_undefined_variable_raises():
